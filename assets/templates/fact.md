@@ -1,5 +1,6 @@
 ---
 slug: example-fact
+aliases: []
 title: One line naming the fact
 kind: fact
 status: open

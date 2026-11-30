@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # wiki — tiny helper for the agent memory wiki (solutions + facts, typed edges).
-# Usage: wiki init [target] | wiki find <terms> | wiki show <slug> | wiki new <domain> <slug>
+# Usage: wiki init [target] | wiki find [--all] <terms> | wiki show <slug> | wiki new <domain> <slug>
 #        wiki index | wiki lint | wiki verify [--migration] | wiki stale
-#        wiki housekeep [--apply] | wiki list | wiki dream <export|commit|status>
+#        wiki mv <old-slug-or-path> <new-rel-path-or-dir> | wiki housekeep [--apply] | wiki list | wiki dream <export|commit|status>
 set -euo pipefail
 
 # resolve symlinks, so ~/.local/bin/wiki works
@@ -115,8 +115,10 @@ search_roots() {
 }
 
 cmd_find() {
-  [ $# -gt 0 ] || die "usage: wiki find <terms>"
-  local q="$*" hits one ono st fixed roots
+  local include_all=0
+  if [ "${1:-}" = --all ]; then include_all=1; shift; fi
+  [ $# -gt 0 ] || die "usage: wiki find [--all] <terms>"
+  local q="$*" hits one ono st fixed roots obsolete=0 active=""
   roots="$(search_roots)"
   # literal search by default: a query like "[" must be text, not a broken regex
   if [ "${WIKI_REGEX:-0}" = "1" ]; then fixed=""; else fixed="-F"; fi
@@ -142,6 +144,15 @@ $(find $roots -type f -iname "*$q*.md" 2>/dev/null)" ;;
   fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
+    if [ "$(field "$f" status)" = obsolete ] && [ "$include_all" -eq 0 ]; then obsolete=$((obsolete + 1)); else active="$active$f"$'\n'; fi
+  done <<< "$hits"
+  hits="${active%$'\n'}"
+  if [ -z "$hits" ]; then
+    printf 'no active match for: %s (%s obsolete hidden; re-run with --all)\n' "$q" "$obsolete"
+    return 0
+  fi
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
     printf '%s\n' "--- ${f#$WIKI/}  [$(node_kind "$f") · $(field "$f" status), recurrence $(field "$f" recurrence)]"
     one="$(field "$f" oneliner)"
     if [ -n "$one" ]; then printf '    = %s\n' "$one"; fi
@@ -151,6 +162,7 @@ $(find $roots -type f -iname "*$q*.md" 2>/dev/null)" ;;
     { rg -in -m4 ${fixed:-} -- "$q" "$f" || true; } \
       | awk -F: -v skip="${ono:-0}" '$1 != skip' | sed 's/^/    /' | head -4
   done <<< "$hits"
+  [ "$obsolete" -eq 0 ] || printf '(... %s obsolete match(es) hidden; re-run with --all to include)\n' "$obsolete"
   return 0
 }
 
@@ -198,7 +210,7 @@ cmd_new() {
 }
 
 cmd_index() {
-  local readme tmp rf f header
+  local readme tmp rf active obsolete f domain
   # A repo clone keeps README.md as documentation and puts the index in INDEX.md.
   # Detected structurally, not by an env var, so both layouts need no setup.
   readme="$WIKI/README.md"; header="# $(basename "$WIKI")"
@@ -217,19 +229,46 @@ cmd_index() {
       printf '\n## Index\n\n<!-- index:start -->\n<!-- index:end -->\n' >> "$readme"
     fi
   fi
-  rf="$(mktemp)"
+  rf="$(mktemp)"; active="$(mktemp)"; obsolete="$(mktemp)"
   while IFS= read -r f; do
     printf '| [%s](%s) | %s | %s | %s |\n' \
       "$(field "$f" title)" "${f#$WIKI/}" "$(basename "$(dirname "$f")")" \
       "$(field "$f" status)" "$(field "$f" last_seen)" >> "$rf"
+    if [ "$(field "$f" status)" = obsolete ]; then printf '%s\n' "$f" >> "$obsolete"; else printf '%s\n' "$f" >> "$active"; fi
   done < <(all_pages)
+  local sections
+  sections="$(mktemp)"
+  printf '### Where to start\n\n' > "$sections"
+  awk -F/ -v root="$WIKI/" '
+    {
+      full=$0; sub(root,"",full)
+      n=split(full, parts, "/")
+      domain=(n>=3 ? parts[2] : parts[1])
+      path=parts[n]; sub(/\.md$/,"",path)
+      count[domain]++
+      item[domain]=item[domain] (item[domain]?", ":"") "[" path "](" full ")"
+    }
+    END { for (d in count) printf "%s\t%d\t%s\n", d,count[d],item[d] }
+  ' "$active" | sort | awk -F '\t' '{ printf "- **%s** (%s): %s\n", $1,$2,$3 }' >> "$sections"
+  printf '\n### Active pages\n\n| Page | Domain | Status | Last seen |\n| --- | --- | --- | --- |\n' >> "$sections"
+  while IFS= read -r f; do
+    [ -n "$f" ] && [ "$(field "$f" status)" != obsolete ] || continue
+    printf '| [%s](%s) | %s | %s | %s |\n' "$(field "$f" title)" "${f#$WIKI/}" "$(basename "$(dirname "$f")")" "$(field "$f" status)" "$(field "$f" last_seen)" >> "$sections"
+  done < <(all_pages)
+  if [ -s "$obsolete" ]; then
+    local count
+    count="$(wc -l < "$obsolete" | tr -d ' ')"
+    printf '\n### Obsolete / historical (%s)\n\n<details><summary>%s obsolete pages</summary>\n\n| Page | Domain | Status | Last seen |\n| --- | --- | --- | --- |\n' "$count" "$count" >> "$sections"
+    while IFS= read -r f; do
+      printf '| [%s](%s) | %s | %s | %s |\n' "$(field "$f" title)" "${f#$WIKI/}" "$(basename "$(dirname "$f")")" "$(field "$f" status)" "$(field "$f" last_seen)" >> "$sections"
+    done < "$obsolete"
+    printf '\n</details>\n' >> "$sections"
+  fi
 
   tmp="$(mktemp)"
-  awk -v rf="$rf" '
+  awk -v rf="$sections" '
     /<!-- index:start -->/ {
       print; print ""
-      print "| Page | Domain | Status | Last seen |"
-      print "| --- | --- | --- | --- |"
       while ((getline l < rf) > 0) print l
       skip=1; next
     }
@@ -239,12 +278,72 @@ cmd_index() {
   ' "$readme" > "$tmp"
   mv "$tmp" "$readme"
   printf 'indexed %d entries\n' "$(wc -l < "$rf" | tr -d ' ')"
-  rm -f "$rf"
+  rm -f "$rf" "$active" "$obsolete" "$sections"
 }
 
 # all_pages — every content page, deterministic order.
 all_pages() {
   find "$WIKI/solutions" "$WIKI/facts" -type f -name '*.md' ! -name 'README.md' 2>/dev/null | sort
+}
+
+check_links() {
+  local mode="${1:-verify}"
+  python3 - "$WIKI" "$mode" <<'PY'
+import os, pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+mode = sys.argv[2]
+pages = []
+for sub in ("solutions", "facts"):
+    d = root / sub
+    if d.is_dir():
+        pages.extend(sorted(p for p in d.rglob("*.md") if p.name != "README.md"))
+
+stems = {}
+for p in pages:
+    stems.setdefault(p.stem, []).append(p)
+
+def resolves(target, from_file):
+    if not target:
+        return True
+    if target.startswith("/"):
+        return pathlib.Path(target).is_file()
+    cand = from_file.parent / target
+    if cand.is_file():
+        return True
+    if (root / target).is_file():
+        return True
+    t_stem = pathlib.Path(target).stem if ("/" in target or target.endswith(".md")) else target
+    return t_stem in stems
+
+bt3 = "\x60" * 3
+bt1 = "\x60"
+code_re = re.compile(bt3 + r".*?" + bt3 + r"|~~~.*?~~~|" + bt1 + r"+[^" + bt1 + r"\n]*" + bt1 + r"+", re.S)
+link_re = re.compile(r"\[\[([^\[\]\n]+)\]\]")
+
+bad = 0
+for p in pages:
+    rel = str(p.relative_to(root))
+    lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+    fm_end = 0
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                fm_end = i + 1
+                break
+    body = code_re.sub("", "\n".join(lines[fm_end:]))
+    for raw in sorted(set(link_re.findall(body))):
+        target = raw.split("|", 1)[0].strip()
+        if not target:
+            continue
+        if not resolves(target, p):
+            prefix = "err  " if mode == "verify" else ""
+            print(f"{prefix}dead wikilink ({target}): {rel}")
+            bad = 1
+        elif mode == "lint" and ("/" in target or target.endswith(".md")):
+            print(f"advisory: path wikilink ({target}): {rel}")
+sys.exit(bad)
+PY
 }
 
 cmd_show() {
@@ -367,6 +466,9 @@ cmd_verify() {
       printf 'err  unterminated frontmatter: %s\n' "${f#$WIKI/}"; bad=1; continue
     fi
     kind="$(node_kind "$f")"
+    local declared stem
+    declared="$(field "$f" slug)"; stem="$(basename "${f%.md}")"
+    if [ -n "$declared" ] && [ "$declared" != "$stem" ]; then printf 'err  slug mismatch (%s != %s): %s\n' "$declared" "$stem" "${f#$WIKI/}"; bad=1; fi
     st="$(field "$f" status)"
     if [ -n "$st" ] && ! status_ok "$kind" "$st"; then
       printf 'err  bad status for %s (%s): %s\n' "$kind" "$st" "${f#$WIKI/}"; bad=1
@@ -392,6 +494,7 @@ cmd_verify() {
       done <<< "$refs"
     done
   done < <(all_pages)
+  check_links verify || bad=1
   if [ "$bad" -eq 0 ]; then
     printf 'verify ok: %s pages (%s)\n' "$n" "${mode:-schema}"
     return 0
@@ -404,6 +507,9 @@ cmd_lint() {
   local bad=0 adv=0 f status seen title epoch now rec
   now="$(date +%s)"
   while IFS= read -r f; do
+    local declared stem
+    declared="$(field "$f" slug)"; stem="$(basename "${f%.md}")"
+    if [ -n "$declared" ] && [ "$declared" != "$stem" ]; then printf 'slug mismatch (%s != %s): %s\n' "$declared" "$stem" "${f#$WIKI/}"; bad=1; fi
     title="$(field "$f" title)"
     [ -n "$title" ] || title="$(field "$f" slug)"
     status="$(field "$f" status)"
@@ -455,9 +561,174 @@ cmd_lint() {
       fi
     fi
   done < <(all_pages)
+  check_links lint || bad=1
+  python3 - "$WIKI" <<'PY' || bad=1
+import collections, pathlib, sys
+
+root = pathlib.Path(sys.argv[1])
+claimed = collections.defaultdict(list)
+
+def parse_inline_list(raw):
+    raw = raw.strip()
+    if raw.startswith("[") and raw.endswith("]"):
+        raw = raw[1:-1]
+    items, cur, q = [], "", ""
+    for ch in raw:
+        if q:
+            if ch == q:
+                q = ""
+            else:
+                cur += ch
+        elif ch in "\"'":
+            q = ch
+        elif ch == ",":
+            if cur.strip():
+                items.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        items.append(cur.strip())
+    return items
+
+for sub in ("solutions", "facts"):
+    d = root / sub
+    if not d.is_dir():
+        continue
+    for p in sorted(d.rglob("*.md")):
+        if p.name == "README.md":
+            continue
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        if not lines or lines[0].strip() != "---":
+            continue
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            if line.startswith("aliases:"):
+                val = line.split(":", 1)[1].split("#", 1)[0].strip()
+                rel = str(p.relative_to(root))
+                for a in parse_inline_list(val):
+                    claimed[a.casefold()].append(rel)
+                break
+
+bad = 0
+for alias, paths in sorted(claimed.items()):
+    uniq = sorted(set(paths))
+    if len(uniq) > 1:
+        print(f"shared alias ({alias}): {', '.join(uniq)}")
+        bad = 1
+sys.exit(bad)
+PY
   if [ "$bad" -eq 0 ] && [ "$adv" -eq 0 ]; then printf 'lint clean\n'; fi
   [ "$bad" -eq 0 ] || return 1
   return 0
+}
+
+cmd_mv() {
+  [ "$#" -eq 2 ] || die "usage: wiki mv <old-slug-or-path> <new-rel-path-or-dir>"
+  local matches old dest newbase stem oldrel count updated
+  matches="$(node_paths "$1")"
+  [ -n "$matches" ] || die "not found: $1"
+  count="$(printf '%s\n' "$matches" | wc -l | tr -d ' ')"
+  [ "$count" -eq 1 ] || die "ambiguous ($count matches): $1"
+  old="$matches"; oldrel="${old#$WIKI/}"; newbase="$2"
+  case "$newbase" in /*) die "destination must be relative to WIKI";; esac
+  case "$newbase" in */) newbase="${newbase%/}/$(basename "$old")";; esac
+  [ ! -d "$WIKI/$newbase" ] || newbase="$newbase/$(basename "$old")"
+  case "$newbase" in *.md) ;; *) newbase="$newbase.md";; esac
+  dest="$WIKI/$newbase"; [ ! -e "$dest" ] || die "exists: $dest"
+  mkdir -p "$(dirname "$dest")"; stem="$(basename "${dest%.md}")"; mv "$old" "$dest"
+  local tmp_out
+  tmp_out="$(mktemp)"
+  python3 - "$WIKI" "$oldrel" "$stem" "$newbase" > "$tmp_out" <<'PY'
+import os, pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1]).resolve()
+old_rel = sys.argv[2]
+old_stem = pathlib.Path(old_rel).stem
+new_stem = sys.argv[3]
+new_rel = sys.argv[4]
+old_abs = (root / old_rel).resolve()
+
+bt3 = "\x60" * 3
+bt1 = "\x60"
+token_re = re.compile(
+    r"(" + bt3 + r".*?" + bt3 + r"|~~~.*?~~~|" + bt1 + r"+[^" + bt1 + r"\n]*" + bt1 + r"+)"
+    r"|\[\[([^\[\]\n]+)\]\]",
+    re.S,
+)
+
+def is_old_ref(item, from_file):
+    s = item.strip()
+    if not s:
+        return False
+    if s == old_stem or s == old_rel or s == old_rel[:-3]:
+        return True
+    if "/" in s or s.endswith(".md"):
+        try:
+            cand = (from_file.parent / s).resolve()
+            if cand == old_abs:
+                return True
+        except OSError:
+            pass
+    return False
+
+def rewrite_edge_line(m, from_file):
+    key = m.group(1)
+    raw = m.group(2).strip()
+    comment = m.group(3) or ""
+    if not (raw.startswith("[") and raw.endswith("]")):
+        return m.group(0)
+    inner = raw[1:-1].strip()
+    if not inner:
+        return m.group(0)
+    items = [x.strip() for x in inner.split(",") if x.strip()]
+    new_items = [new_stem if is_old_ref(x, from_file) else x for x in items]
+    return f"{key}: [{', '.join(new_items)}]{comment}"
+
+def rewrite_body(body, from_file):
+    def repl(m):
+        if m.group(1) is not None:
+            return m.group(1)
+        raw = m.group(2)
+        target, sep, label = raw.partition("|")
+        if is_old_ref(target, from_file):
+            return f"[[{new_stem}{sep}{label}]]"
+        return m.group(0)
+    return token_re.sub(repl, body)
+
+updated = 0
+for base in ("solutions", "facts"):
+    d = root / base
+    if not d.is_dir():
+        continue
+    for p in sorted(d.rglob("*.md")):
+        if p.name == "README.md":
+            continue
+        orig = p.read_text(encoding="utf-8", errors="replace")
+        if orig.startswith("---\n") or orig.startswith("---\r\n"):
+            m = re.search(r"(?m)^---[ \t]*$", orig[3:])
+            if m:
+                end_idx = 3 + m.end()
+                front = orig[:end_idx]
+                body = orig[end_idx:]
+                if p.resolve() == (root / new_rel).resolve():
+                    front = re.sub(r"(?m)^slug:[ \t]*.*$", f"slug: {new_stem}", front)
+                front = re.sub(
+                    r"(?m)^(supersedes|contradicts|related):[ \t]*(\[[^\]\n]*\])([ \t]*#.*)?$",
+                    lambda mm: rewrite_edge_line(mm, p),
+                    front,
+                )
+                body = rewrite_body(body, p)
+                new_text = front + body
+                if new_text != orig:
+                    p.write_text(new_text, encoding="utf-8")
+                    updated += 1
+print(updated)
+PY
+  updated="$(cat "$tmp_out")"; rm -f "$tmp_out"
+  cmd_index >/dev/null
+  printf 'moved %s; updated %s files\n' "$newbase" "$updated"
 }
 
 cmd_housekeep() {
@@ -690,6 +961,7 @@ case "${1:-}" in
   init) shift; cmd_init "$@" ;;
   find) shift; cmd_find "$@" ;;
   show) shift; cmd_show "$@" ;;
+  mv) shift; cmd_mv "$@" ;;
   stale) cmd_stale ;;
   verify) shift; cmd_verify "$@" ;;
   list) cmd_list ;;

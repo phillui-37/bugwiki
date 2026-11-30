@@ -40,6 +40,9 @@ last_seen: 2026-11-05
 Replace example references with actual sources and existing nodes. `source`
 records provenance; `supersedes`, `contradicts` and `related` are resolvable graph
 edges. Use globally distinct slug stems or relative paths when linking nodes.
+Optional `aliases: [alternate-name, "quoted, alias"]` support discovery and
+must be unique. `slug` must match the filename stem. Body `[[wikilinks]]` are
+checked by `verify` and `lint`; prefer bare slugs.
 `kind` defaults to `solution` under `solutions/`, `fact` under `facts/`, and `raw`
 under `.raw/`. Older solution pages need no schema rewrite.
 
@@ -61,7 +64,8 @@ or enforce a required source/expiry on every fact.
 
 Before acting on remembered operational state:
 
-1. `wiki find "<exact term>"` using an error string, identifier or filename.
+1. `wiki find "<exact term>"` using an error string, identifier or filename;
+   `wiki find --all "<term>"` includes obsolete matches.
 2. Start with at most two matching nodes. Follow supersession to the current
    endpoint, reading additional nodes only as needed to resolve that chain.
 3. Treat `obsolete`, `conflict`, an expired `expires`, or an ended `valid_to` as
@@ -75,6 +79,9 @@ Before acting on remembered operational state:
 chain is bounded at ten hops and selects one successor when several exist;
 branching, cycles or a capped chain need source inspection. Do not infer that a
 printed endpoint is uniquely current in those cases.
+Use `wiki mv <old-slug-or-path> <new-rel-path-or-dir>` to move a page and update
+known references. `wiki index` groups active pages under “Where to start” and
+lists obsolete pages in a collapsible historical section.
 
 ## Write protocol
 

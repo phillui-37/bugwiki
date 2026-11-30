@@ -11,8 +11,9 @@ Code and content are two roots on purpose: `PKG` (this package) is syncable,
 `WIKI` (default `~/.agents/wiki`) is machine-local and never synced.
 
 ```
-wiki find "<exact term>"     # search, with 1-hop neighbours
+wiki find [--all] "<exact term>" # obsolete pages hidden unless requested
 wiki show <slug>             # kind, validity, inbound edges, supersession chain
+wiki mv <old-slug-or-path> <new-rel-path-or-dir> # move and rewrite references
 wiki stale                   # what is expired or past its per-kind limit
 wiki new <domain> <slug>     |  wiki new fact <slug>
 wiki verify [--migration]    # schema + edge + date check
@@ -30,6 +31,19 @@ as unavailable rather than absent — use `rg` against `facts/` and `solutions/`
 directly, and never claim an edge was checked by `verify`.
 
 ## Read protocol
+
+Use bare slugs in `[[wikilinks]]`; `verify` and `lint` resolve links in page
+bodies outside code. `slug:` must match the filename. `aliases: [one, "two"]`
+are optional search terms and must be unique across pages.
+
+For pages longer than roughly 6–8 KB, put a concise `## Current picture` near
+the top. If evidence is unavailable, say **“Not in wiki”** and name the command,
+file, or source needed to verify it.
+
+Do not make global absence claims; scope them to the search or source checked.
+A search with no results never overrides a recorded decision or verified fact:
+mark the conflict or leave it unresolved. Keep observations from different
+bases or environments separate; do not supersede one with the other.
 
 Trigger: before you act on remembered operational state — a branch, a config
 value, a version, a preference, a decision made earlier.

@@ -24,7 +24,7 @@ wiki verify; wiki lint
 ```
 
 What `housekeep --apply` does deterministically:
-1. Moves `status: obsolete` pages whose `obsolete_since` is at least `ARCHIVE_DAYS` (default 30d) old into `archive/<domain>/`.
+1. Moves `status: obsolete` pages whose `obsolete_since` is at least `ARCHIVE_DAYS` (default 90d) old into `archive/<domain>/`.
 2. Rebuilds `README.md` (`wiki index`) and trims old `reports/`.
 3. Reports pages with `recurrence >= 2` (review candidates for `LESSONS.md`), stale pages, and duplicate `oneliner` candidates.
 
@@ -35,4 +35,4 @@ Run occasionally (e.g. weekly or when `wiki stale` / `facts/unsorted/` grows) in
 1. **Orient**: Run `wiki stale` and list `facts/unsorted/`.
 2. **Retire expired snapshots**: Mark expired point-in-time status notes as `status: obsolete` with `obsolete_since: YYYY-MM-DD` (never delete history).
 3. **Resolve conflicts & promote invariants**: Close resolved `status: conflict` pairs; remove 14-day `expires` from durable technical invariants.
-4. **Organize & re-index**: Move surviving `facts/unsorted/` pages into `facts/<domain>/`, update any `related`/`supersedes`/`contradicts` paths, then run `wiki index && wiki verify && wiki lint && wiki stale`.
+4. **Organize & re-index**: Move surviving `facts/unsorted/` pages with `wiki mv`, then run `wiki index && wiki verify && wiki lint && wiki stale`.
