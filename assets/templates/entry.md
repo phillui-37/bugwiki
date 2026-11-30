@@ -1,5 +1,6 @@
 ---
 title:
+aliases: []
 status: verified          # verified | workaround | obsolete | unconfirmed
 recurrence: 1             # occurrences on separate days; 2 -> LESSONS.md, 3 -> AGENTS.md
 env: macOS 27.2 arm64     # OS + arch, plus the versions that matter

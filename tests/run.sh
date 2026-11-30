@@ -257,5 +257,71 @@ expect_rc "fresh store can version solutions" 1 git -C "$WIKI_HOME" check-ignore
 expect_rc "commit without a processed manifest is rejected" 1 bash "$WIKI_BIN" dream commit
 expect_eq "no report is fabricated before completion" "0" "$(git -C "$WIKI_HOME" ls-files 'reports/*.dream.md' | wc -l | tr -d ' ')"
 
+echo "15. bounded wiki discovery, validation, and move"
+seed "$TMP/z"; export WIKI_HOME="$TMP/z"
+cp "$TMP/z/solutions/demo/legacy-other.md" "$TMP/z/solutions/demo/old.md"
+sed -i.bak 's/title: Another legacy page/title: Obsolete unique-term page/; s/status: verified/status: obsolete/' "$TMP/z/solutions/demo/old.md"; rm -f "$TMP/z/solutions/demo/old.md.bak"
+case "$(bash "$WIKI_BIN" find unique-term)" in *"obsolete hidden"*) ok "find hides obsolete matches";; *) bad "find hides obsolete matches" "$(bash "$WIKI_BIN" find unique-term)";; esac
+case "$(bash "$WIKI_BIN" find --all unique-term)" in *"old.md"*) ok "find --all includes obsolete";; *) bad "find --all includes obsolete";; esac
+bash "$WIKI_BIN" index >/dev/null; cp "$TMP/z/README.md" "$TMP/z/index.once"
+bash "$WIKI_BIN" index >/dev/null
+expect_rc "index remains idempotent" 0 cmp -s "$TMP/z/index.once" "$TMP/z/README.md"
+expect_rc "index has active grouping" 0 grep -q '### Where to start' "$TMP/z/README.md"
+expect_rc "index separates obsolete" 0 grep -q 'Obsolete / historical (1)' "$TMP/z/README.md"
+cat > "$TMP/z/solutions/demo/renamed.md" <<'EOF'
+---
+slug: wrong-slug
+title: Renamed page
+status: verified
+recurrence: 1
+first_seen: 2026-11-01
+last_seen: 2026-11-01
+last_verified: 2026-11-01
+---
+
+# Renamed page
+EOF
+expect_rc "verify rejects slug mismatch" 1 bash "$WIKI_BIN" verify
+expect_rc "lint rejects slug mismatch" 1 bash "$WIKI_BIN" lint
+sed -i.bak 's/slug: wrong-slug/slug: renamed/' "$TMP/z/solutions/demo/renamed.md"; rm -f "$TMP/z/solutions/demo/renamed.md.bak"
+printf '\n[[missing-target]] and `[[example-only]]` [[solutions/demo/legacy-page.md]]\n' >> "$TMP/z/solutions/demo/renamed.md"
+expect_rc "verify rejects dead body wikilink" 1 bash "$WIKI_BIN" verify
+expect_rc "lint rejects dead body wikilink" 1 bash "$WIKI_BIN" lint
+sed -i.bak 's/\[\[missing-target\]\] and //' "$TMP/z/solutions/demo/renamed.md"; rm -f "$TMP/z/solutions/demo/renamed.md.bak"
+expect_rc "verify ignores backtick wikilink example" 0 bash "$WIKI_BIN" verify
+case "$(bash "$WIKI_BIN" lint 2>&1)" in *"advisory: path wikilink"*) ok "lint treats path links as advisory";; *) bad "lint treats path links as advisory" "$(bash "$WIKI_BIN" lint 2>&1)";; esac
+cat > "$TMP/z/facts/alias.md" <<'EOF'
+---
+slug: alias
+title: Shared alias test fact
+aliases: ["shared, name", second-alias]
+kind: fact
+status: open
+recurrence: 1
+recorded_at: 2026-11-01
+verified_at: 2026-11-01
+last_seen: 2026-11-01
+---
+
+# Shared alias test fact
+
+Evidence and body text long enough to exceed the two hundred character threshold required by wiki lint for fact pages, verifying that duplicate aliases fail lint on their own rather than failing due to a thin body.
+EOF
+sed -i.bak 's/tags: \[demo\]/tags: [demo]\naliases: ["shared, name"]/' "$TMP/z/solutions/demo/legacy-page.md"; rm -f "$TMP/z/solutions/demo/legacy-page.md.bak"
+expect_rc "lint rejects shared alias" 1 bash "$WIKI_BIN" lint
+sed -i.bak '/^aliases:/d' "$TMP/z/solutions/demo/legacy-page.md"; rm -f "$TMP/z/solutions/demo/legacy-page.md.bak"
+python3 - "$TMP/z/solutions/demo/legacy-page.md" <<'PY'
+import sys
+p=sys.argv[1]; s=open(p).read().replace('related: [../demo/legacy-other.md]', 'related: [../demo/legacy-other.md]').replace('Body.', 'See [[legacy-other]] and `[[legacy-other]]`.')
+open(p,'w').write(s)
+PY
+sed -i.bak 's/^title: Another legacy page/slug: legacy-other\ntitle: Another legacy page/' "$TMP/z/solutions/demo/legacy-other.md"; rm -f "$TMP/z/solutions/demo/legacy-other.md.bak"
+bash "$WIKI_BIN" mv legacy-other solutions/demo/new-place.md >/dev/null
+expect_rc "mv moves and updates slug" 0 grep -q '^slug: new-place$' "$TMP/z/solutions/demo/new-place.md"
+expect_rc "mv rewrites frontmatter edge" 0 grep -q 'related: \[new-place\]' "$TMP/z/solutions/demo/legacy-page.md"
+expect_rc "mv rewrites body link" 0 grep -q 'See \[\[new-place\]\]' "$TMP/z/solutions/demo/legacy-page.md"
+expect_rc "mv preserves inline code wikilink" 0 grep -q '`\[\[legacy-other\]\]`' "$TMP/z/solutions/demo/legacy-page.md"
+expect_rc "verify passes after mv" 0 bash "$WIKI_BIN" verify
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
