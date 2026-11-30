@@ -18,12 +18,14 @@ wiki verify --migration
 wiki list
 ```
 
-Configure Git identity before the first dream commit. New Bash stores ignore raw
+Configure Git identity before the first dream commit. New stores ignore raw
 exports and checkpoints, while facts, solutions and reports remain trackable.
 Persist PATH and any non-default WIKI_HOME. Code upgrades do not reinitialize
 content. Legacy clone-as-store installations are not the supported dream setup.
-Date-dependent Bash commands currently use BSD `date`; GNU/Linux is not fully
-supported. For the repository Windows port, see the smaller command surface in [read/write contracts](read-write.md#windows). Separately installed native adapters follow their own README.
+The CLI requires Python 3.9 or newer and uses only the Python standard library.
+Its `scripts/wiki`, `scripts/wiki.cmd`, and `scripts/wiki.ps1` launchers provide
+the same commands on macOS, Linux, and Windows. Separately installed native
+adapters follow their own README.
 
 The existing pre-schema pages need no edit: `kind` is derived from the path,
 relative-path edges remain supported, and new fields remain optional for legacy

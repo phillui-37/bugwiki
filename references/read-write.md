@@ -23,12 +23,10 @@ wiki dream export|begin|progress|read|source|recover|ack|complete|own|amend|reso
 
 ## Windows
 
-`scripts/wiki.cmd` and `scripts/wiki.ps1` are a separate PowerShell
-implementation, not a shim. This section describes the repository port; independently installed native adapters follow their own README. The repository port covers the older surface only: `init`, `list`,
-`find`, `new`, `index`, `lint`, `housekeep`. **`show`, `stale`, `verify` and
-`dream` exist only in the bash script**, so on Windows treat the graph features
-as unavailable rather than absent — use `rg` against `facts/` and `solutions/`
-directly, and never claim an edge was checked by `verify`.
+`scripts/wiki.cmd` and `scripts/wiki.ps1` are thin launchers for the same
+`scripts/wiki.py` implementation used on macOS and Linux. All CLI commands,
+graph traversal, verification, and output behavior are shared across platforms.
+Python 3.9 or newer is required; no third-party Python packages are needed.
 
 ## Read protocol
 

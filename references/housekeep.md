@@ -6,7 +6,7 @@ Keep the wiki lean so future sessions spend minimal context when searching it. N
 
 ## Layer 1 — Deterministic CLI pass (zero LLM tokens)
 
-Works on **macOS, Linux/WSL (`scripts/wiki`)**, and **Windows (`wiki.ps1` / `wiki.cmd`)**:
+Works on **macOS, Linux/WSL (`scripts/wiki`)**, and **Windows (`wiki.ps1` / `wiki.cmd`)** through the shared Python 3 CLI:
 
 ```bash
 # macOS / Linux / WSL

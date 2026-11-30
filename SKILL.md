@@ -5,7 +5,7 @@ description: "Use before debugging or relying on remembered state, and for a cos
 
 # bugwiki
 
-Use before debugging or acting on recalled operational state. Resolve the installed CLI and its content root first: Bash, the repository PowerShell port and custom native adapters do not share every command or schema. Do not replace an adapter based on a filename or hash difference.
+Use before debugging or acting on recalled operational state. Resolve the installed CLI and its content root first. The repository's macOS, Linux, and Windows launchers all run the same Python CLI; separately installed native adapters may have a different schema.
 
 1. Search an exact error, identifier or filename with `wiki find`. Start with at most two matching nodes; follow supersession to the current end.
 2. Obsolete, conflicting or expired state is not a current answer. An open fact needs verification. Inspect sources if the adapter cannot traverse links.
