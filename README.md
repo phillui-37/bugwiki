@@ -111,20 +111,17 @@ transcripts to this public repository. See [sync setup](CHEZMOI.md).
 
 ### Platform support
 
-| Feature | macOS / Linux / WSL (Bash) | Native Windows (PowerShell 5.1 / 7+) |
+| Feature | macOS / Linux / WSL | Native Windows |
 | --- | --- | --- |
-| Solution pages: `init`, `find`, `list`, `new`, `index`, `lint`, `housekeep` | Available | Available |
-| Fact graph: `new fact`, `show`, `stale`, `verify` | Available | Available in deployed `wiki.ps1` (`show` without graph traversal) |
-| Transcript export and `dream` (retired/legacy) | Available (legacy) | Not implemented |
+| All CLI commands, including graph traversal and validation | Available | Available |
+| Transcript export and `dream` (retired/legacy) | Available (legacy) | Available (legacy) |
 
-The file format is shared across macOS, Linux, and Windows. `scripts/wiki` uses a portable date helper (BSD `date -j`, GNU `date -d`, or `python3` fallback) so `verify`, `stale`, `lint`, and `housekeep` run identically on macOS and Linux/WSL. See [housekeep](references/housekeep.md) for the lightweight cross-platform consolidation workflow.
+All three platforms run the same Python 3.9+ standard-library CLI through thin OS launchers. Paths in output and generated links use POSIX separators. See [housekeep](references/housekeep.md) for the lightweight cross-platform consolidation workflow.
 
 ### macOS (Bash)
 
-Prerequisites: Git, Bash, ripgrep (`rg`), and Python 3.10+ for transcript export and
-the regression suite. On macOS, `brew install git ripgrep python` provides the
-non-system dependencies. Linux users must resolve the date limitation above
-before relying on verification, staleness or archive behavior.
+Prerequisites: Git and Python 3.9+. The CLI has no third-party Python
+dependencies; the dream workflow may have additional requirements.
 
 Run this once for a **new** store (choose unused directories):
 
@@ -150,10 +147,10 @@ Persist PATH and, for a non-default store, WIKI_HOME in your shell startup file.
 `init` uses WIKI_HOME when no target is passed and refuses an existing populated
 content store. Do not rerun it as an upgrade step.
 
-### Native Windows — solution pages only
+### Native Windows
 
-Prerequisites: Git and PowerShell 5.1 or 7+. Ripgrep is optional here; the helper
-falls back to `Select-String`.
+Prerequisites: Git and Python 3.9+. PowerShell and Command Prompt launchers are
+provided; PowerShell 5.1+ is sufficient.
 
 ```powershell
 $env:BUGWIKI_PKG = Join-Path $HOME '.local/share/bugwiki'
@@ -166,19 +163,17 @@ wiki.cmd list
 ```
 
 Persist that scripts directory in PATH, and WIKI_HOME if you use a non-default
-store. The empty store lists no pages. Use the package's `scripts/wiki.cmd` so
-package updates take effect; the older copies seeded in the store's `bin/` are
-not the recommended PATH target. Graph and dream commands are unavailable in
-this native helper.
+store. The empty store lists no pages. Both Windows launchers execute
+`scripts/wiki.py`; `wiki.cmd` is suitable for Command Prompt and PowerShell.
 
 ### Agent integration and existing installations
 
 Add the short trigger in [assets/AGENTS-block.md](assets/AGENTS-block.md) to the
 instruction file your host reads. The skill entry selects read/write, setup or
 dream references on demand; do not paste the full protocol into every task.
-Resolve the installed CLI first. This repository's PowerShell port has the
-older solution command set; a separately installed native adapter can have a
-different schema and contract. Do not replace one based on a filename alone.
+Resolve the installed CLI first. This repository's launchers share one command
+set; a separately installed native adapter can have a different schema and
+contract. Do not replace one based on a filename alone.
 No scheduler is installed automatically. Schedule maintenance only when wanted.
 
 Hosts that scan skill directories can install this repo as a skill (`SKILL.md`
@@ -233,8 +228,7 @@ for its tool contract, export limits, and review requirements.
 | `wiki housekeep [--apply]` | archive queue, promotions, duplicate pairs → `reports/<date>.md` |
 | `wiki init [target]` | scaffold a new store from the bundled assets |
 
-On Windows the same commands exist as `wiki.cmd` (calls `wiki.ps1` with `pwsh`
-when installed, `powershell` otherwise). `WIKI_REGEX=1` works there too —
+On Windows the same commands exist as `wiki.cmd` and `wiki.ps1`. `WIKI_REGEX=1` works there too —
 `$env:WIKI_REGEX=1`.
 
 ## Write gates
@@ -291,11 +285,10 @@ gate, the second-occurrence bar, and the `recurrence:` counter.
 
 ## Design notes
 
-- **Two helpers, one contract.** `scripts/wiki` (bash) and `scripts/wiki.ps1`
-  share the solution-page format and older command contract. Graph and dream
-  commands are Bash-only; see the platform matrix above. The PowerShell port uses `rg` when it exists and
-  falls back to `Select-String`, because Windows machines often lack ripgrep.
-- **bash + ripgrep.** Retrieval is `rg -F` over a few dozen files. At 3 pages this
+- **One CLI, thin launchers.** `scripts/wiki.py` provides the shared behavior;
+  `scripts/wiki`, `scripts/wiki.cmd`, and `scripts/wiki.ps1` launch it.
+- **Python standard library.** Retrieval is literal by default, with optional
+  regex matching through `WIKI_REGEX=1`. At 3 pages this
   is enough; at 500 it is still fast, and the failure mode (a paraphrase the
   keywords miss) is visible in the search output rather than hidden in a ranking.
 - **`oneliner:` is the join key.** The second occurrence usually arrives in
