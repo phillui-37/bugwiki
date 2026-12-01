@@ -34,7 +34,9 @@ class DreamExportTests(unittest.TestCase):
         return path
 
     def sample(self):
-        return {"threads": [{"id": "t-one", "title": "Example", "updatedAt": "2026-11-09T12:00:00+02:00", "messages": [
+        import datetime as dt
+        recent = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return {"threads": [{"id": "t-one", "title": "Example", "updatedAt": recent, "messages": [
             {"id": "u", "role": "user", "timestamp": "2026-11-09T10:00:00+02:00", "timezone": "Europe/Paris", "content": "hello"},
             {"id": "a", "role": "assistant", "content": [
                 {"type": "tool_call", "name": "Bash", "input": {"cmd": "true"}},
