@@ -40,7 +40,10 @@ def pages():
 
 
 def rel(path):
-    return outpath(path.relative_to(WIKI))
+    try:
+        return outpath(path.relative_to(WIKI))
+    except ValueError:
+        return outpath(path.resolve().relative_to(WIKI.resolve()))
 
 
 def frontmatter(path):
