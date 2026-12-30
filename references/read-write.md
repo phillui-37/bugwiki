@@ -8,7 +8,10 @@ namespace, both are `find`-able, and edges between them are what stop an old
 answer from being read as the current one.
 
 Code and content are two roots on purpose: `PKG` (this package) is syncable,
-`WIKI` (default `~/.agents/wiki`) is machine-local and never synced.
+`WIKI_HOME` (default `~/.agents/wiki`) is machine-local and never synced.
+For an explicit request to transfer knowledge, review a separate copy under the
+[sharing checklist](sharing.md). The write gates below do not grant permission
+to share a page.
 
 ```
 wiki find [--all] "<exact term>" # obsolete pages hidden unless requested

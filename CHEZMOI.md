@@ -17,6 +17,11 @@ manager setup; neither chezmoi nor Alma is required to use bugwiki.
 | WIKI_HOME `.raw/` and `.dream/` | No; transcripts and export checkpoints are local |
 | WIKI_HOME `.git/` | No; content history belongs to that machine |
 
+For an explicitly requested transfer of reusable knowledge, follow the
+[sharing checklist](references/sharing.md). Review a separate, sanitized copy
+for each target. Never point a sync tool at the store or an export directory.
+The skill gives instructions only. It cannot stop an existing sync job.
+
 ## Registering the package with chezmoi
 
 Choose one owner for package updates: your skill manager, a Git checkout, or
@@ -58,11 +63,10 @@ command surface are documented in the [platform matrix](README.md#platform-suppo
 
 ## History and upgrades
 
-A fresh Bash store ignores `.raw/` and `.dream/` in its local `.gitignore`.
-Knowledge pages and reports remain trackable, so `wiki dream commit` can record
-them. This is distinct from the package repository's ignore rules, which exclude
-content. Keep the content repository local without a remote unless you separately
-choose and review a content-sharing policy.
+A fresh store ignores `.raw/` and `.dream/` in its local `.gitignore`.
+Knowledge pages and reports remain trackable. Keep the content repository local
+without a remote. Removing a path from a sync rule does not remove previously
+tracked files or their history.
 
 Update PKG through its chosen manager. Run the documented verification commands
 against WIKI_HOME after an update; do not copy a new template over existing pages.
